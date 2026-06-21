@@ -1,0 +1,8 @@
+discord.py
+Flask
+Pillow
+aiohttp
+google-genai
+google-generativeai
+feedparser
+requests
