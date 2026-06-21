@@ -49,3 +49,15 @@ packages = ["freetype", "lcms2", "libimagequant", "libjpeg", "libtiff", "libwebp
 [userenv.shared]
 BOT_PORT = "8000"
 DISCORD_REDIRECT_URI = "https://f122b76a-fac0-410d-abcb-4bcdd9d6ab46-00-1hoz1og3fsb91.janeway.replit.dev/callback"
+
+[[ports]]
+localPort = 8000
+externalPort = 8000
+
+[[ports]]
+localPort = 8080
+externalPort = 80
+
+[[ports]]
+localPort = 8081
+externalPort = 8081

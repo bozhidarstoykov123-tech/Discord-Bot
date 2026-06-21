@@ -1086,6 +1086,7 @@ def youtube(gid):
 
     # Build channel cards
     channel_cards = ''
+    DEFAULT_YT_MSG = '🎬 **{author}** uploaded **{title}**\n{url}'
     for cid, ch in channels.items():
         enabled = ch.get('enabled', True)
         status_color = '#23a55a' if enabled else '#ed4245'
@@ -1120,7 +1121,7 @@ def youtube(gid):
               <label>Custom Alert Message</label>
               <textarea id="msg_{cid}" rows="3"
                 placeholder="Use {{author}}, {{title}}, {{url}}, {{channel}}"
-                >{ch.get("message","🎬 **{{author}}** uploaded **{{title}}**\n{{url}}")}</textarea>
+                >{ch.get("message", DEFAULT_YT_MSG)}</textarea>
             </div>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
