@@ -490,12 +490,12 @@ def api_test_message():
 @app.route('/server/<gid>/moderation')
 @guild_admin_required
 def moderation(gid):
-    cfg = load('config.json').get(gid, {})
-    
+    cfg = load('mod_config.json').get(gid, {})
+
     automod_on = 'checked' if cfg.get('automod_enabled', False) else ''
     invite_block_on = 'checked' if cfg.get('block_invites', False) else ''
     banned_words = cfg.get('banned_words', "")
-    log_channel = cfg.get('log_channel', "")
+    log_channel = str(cfg.get('log_channel', "") or "")
     
     body = f"""
     <form id="modForm" onsubmit="saveMod(event)">
@@ -549,11 +549,19 @@ def moderation(gid):
 @app.route('/api/moderation/save', methods=['POST'])
 def api_moderation_save():
     gid = get_api_gid()
-    cfg = load('config.json')
-    cfg.setdefault(gid, {}).update(request.json)
-    save('config.json', cfg)
+    data = {k: v for k, v in request.json.items() if k != 'gid'}
+    # Keep log_channel as int if it looks like a snowflake, else store as-is
+    if 'log_channel' in data:
+        val = data['log_channel']
+        data['log_channel'] = int(val) if str(val).isdigit() else val
+    cfg = load('mod_config.json')
+    entry = cfg.setdefault(gid, {})
+    entry.update(data)
+    # Automatically enable/disable logging flag based on whether a channel is set
+    entry['logging'] = bool(str(entry.get('log_channel', '')).strip())
+    save('mod_config.json', cfg)
     import builtins
-    if hasattr(builtins, 'refresh_bot_cache'): 
+    if hasattr(builtins, 'refresh_bot_cache'):
         builtins.refresh_bot_cache()
     return jsonify({'ok': True})
 
@@ -752,11 +760,13 @@ def welcomer(gid):
 @app.route('/api/welcomer/save', methods=['POST'])
 def api_welcomer_save():
     gid = get_api_gid()
+    data = {k: v for k, v in request.json.items() if k != 'gid'}
     cfg = load('config.json')
-    cfg.setdefault(gid, {}).update(request.json)
+    # All welcomer data lives under config[gid]['welcomer'] — same as the bot cog reads
+    cfg.setdefault(gid, {})['welcomer'] = data
     save('config.json', cfg)
     import builtins
-    if hasattr(builtins, 'refresh_bot_cache'): 
+    if hasattr(builtins, 'refresh_bot_cache'):
         builtins.refresh_bot_cache()
     return jsonify({'ok': True})
 
