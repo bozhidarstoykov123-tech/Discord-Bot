@@ -407,6 +407,7 @@ def render(gid, route, title, desc, body):
         <a href="/server/{{ gid }}/moderation" class="nav-item {% if route=='moderation' %}active{% endif %}">🛡️ Moderation</a>
         <a href="/server/{{ gid }}/welcomer" class="nav-item {% if route=='welcomer' %}active{% endif %}">👋 Welcomer</a>
         <a href="/server/{{ gid }}/levels" class="nav-item {% if route=='levels' %}active{% endif %}">⭐ Leveling System</a>
+        <a href="/server/{{ gid }}/rankcard-settings" class="nav-item {% if route=='rankcard-settings' %}active{% endif %}">🎨 Rank Card</a>
         <a href="/server/{{ gid }}/counting" class="nav-item {% if route=='counting' %}active{% endif %}">🔢 Counting Game</a>
         <a href="/server/{{ gid }}/ai-settings" class="nav-item {% if route=='ai-settings' %}active{% endif %}">🤖 AI Assistant</a>
         <a href="/server/{{ gid }}/daily-modules" class="nav-item {% if route=='daily-modules' %}active{% endif %}">📆 Daily Modules</a>
@@ -828,17 +829,19 @@ def levels(gid):
       </div>
     </div>
 
-    <!-- NEW: Level Roles & XP Rate -->
+    <!-- XP Rate & Level Roles -->
     <div class="card">
-      <div class="card-header"><div><h3>XP Multiplier & Level Roles</h3><p>Adjust how fast members level up and automatic role rewards</p></div></div>
+      <div class="card-header"><div><h3>XP Multiplier & Level Roles</h3><p>Adjust how fast members level up and give roles as rewards for reaching a level</p></div></div>
       <div class="card-body">
         <div class="field">
           <label>Global XP Multiplier (Default 1.0)</label>
           <input type="number" step="0.1" id="xp_rate" value="{xp_rate}">
         </div>
         <div class="field">
-          <label>Level Role Mapping (JSON Format: {{"Level": "RoleID"}})</label>
-          <textarea id="level_roles" rows="4" placeholder='{{"10": "123456789012345678", "20": "987654321098765432"}}'>{level_roles}</textarea>
+          <label>Level Up Roles</label>
+          <p style="font-size:13px;color:#b5bac1;margin-bottom:10px;">Add a role that gets given to a member automatically when they reach a specific level.</p>
+          <div id="lr-rows" style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;"></div>
+          <button type="button" class="btn" style="background:#23a55a;font-size:13px;padding:7px 16px;" onclick="lrAdd()">+ Add Level Role</button>
         </div>
       </div>
     </div>
@@ -864,18 +867,43 @@ def levels(gid):
     <div id="toast" style="display:none;position:fixed;bottom:24px;right:24px;background:#23a55a;color:#fff;padding:12px 20px;border-radius:6px;font-weight:600;font-size:14px;z-index:9999;">✅ Leveling configs saved successfully!</div>
 
     <script>
+    /* ── Level Roles dynamic rows ── */
+    const LR_INITIAL = {level_roles};
+    function lrAdd(level='', roleId='') {{
+      const row = document.createElement('div');
+      row.className = 'lr-row';
+      row.style.cssText = 'display:flex;gap:8px;align-items:center;';
+      row.innerHTML = `
+        <input type="number" min="1" max="500" placeholder="Level" value="${{level}}"
+               style="width:90px;background:#1e1f22;color:#f2f3f5;border:1px solid #4e5058;border-radius:6px;padding:7px 10px;font-size:13px;"
+               class="lr-level" onchange="_markDirtyLR()">
+        <input type="text" placeholder="Role ID" value="${{roleId}}"
+               style="flex:1;background:#1e1f22;color:#f2f3f5;border:1px solid #4e5058;border-radius:6px;padding:7px 10px;font-size:13px;"
+               class="lr-role" onchange="_markDirtyLR()">
+        <button type="button" onclick="this.parentElement.remove();_markDirtyLR();"
+                style="background:#ed4245;border:none;color:#fff;border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px;">✕</button>
+      `;
+      document.getElementById('lr-rows').appendChild(row);
+    }}
+    function lrCollect() {{
+      const out = {{}};
+      document.querySelectorAll('.lr-row').forEach(r => {{
+        const lvl = r.querySelector('.lr-level').value.trim();
+        const rid = r.querySelector('.lr-role').value.trim();
+        if (lvl && rid) out[lvl] = rid;
+      }});
+      return out;
+    }}
+    function _markDirtyLR() {{
+      document.querySelectorAll('input,select,textarea').forEach(el => el.dispatchEvent(new Event('change', {{bubbles:true}})));
+    }}
+    // Populate existing roles on load
+    document.addEventListener('DOMContentLoaded', () => {{
+      Object.entries(LR_INITIAL).forEach(([lvl, rid]) => lrAdd(lvl, rid));
+    }});
+
     function saveLvl(e){{
       e.preventDefault();
-      
-      let parsedRoles = {{}};
-      try {{
-          let roleVal = document.getElementById('level_roles').value;
-          if (roleVal.trim() !== '') parsedRoles = JSON.parse(roleVal);
-      }} catch(err) {{
-          alert("Invalid JSON format in Level Roles! Please check it.");
-          return;
-      }}
-
       fetch('/api/levels/save', {{
         method: 'POST',
         headers: {{ 'Content-Type': 'application/json' }},
@@ -887,7 +915,7 @@ def levels(gid):
           level_channel: document.getElementById('level_channel').value,
           levelup_message: document.getElementById('levelup_message').value,
           xp_rate: parseFloat(document.getElementById('xp_rate').value) || 1.0,
-          level_roles: parsedRoles
+          level_roles: lrCollect()
         }})
       }}).then(() => {{
          var t = document.getElementById('toast'); t.style.display='block'; setTimeout(()=>t.style.display='none',2500);
@@ -906,6 +934,204 @@ def api_levels_save():
     import builtins
     if hasattr(builtins, 'refresh_bot_cache'): 
         builtins.refresh_bot_cache()
+    return jsonify({'ok': True})
+
+# ══════════════════════════════════════════════════════════
+#  RANK CARD SETTINGS PAGE
+# ══════════════════════════════════════════════════════════
+@app.route('/server/<gid>/rankcard-settings')
+@guild_admin_required
+def rankcard_settings(gid):
+    cfg = load('config.json').get(gid, {}).get('rankcard', {})
+    bg_color     = cfg.get('bg_color',     '#1e1f22')
+    panel_color  = cfg.get('panel_color',  '#2b2d31')
+    accent_color = cfg.get('accent_color', '#5865f2')
+    text_color   = cfg.get('text_color',   '#f2f3f5')
+    bar_bg_color = cfg.get('bar_bg_color', '#313338')
+
+    body = f"""
+    <form id="rcForm" onsubmit="saveRC(event)">
+    <div class="card">
+      <div class="card-header"><div><h3>Card Colors</h3><p>Customize the appearance of the /rankcard image</p></div></div>
+      <div class="card-body" style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+        <div class="field">
+          <label>Background Color</label>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <input type="color" id="bg_color" value="{bg_color}" style="width:48px;height:38px;border:none;background:none;cursor:pointer;padding:2px;">
+            <input type="text" id="bg_color_hex" value="{bg_color}" maxlength="7"
+                   style="background:#1e1f22;color:#f2f3f5;border:1px solid #4e5058;border-radius:6px;padding:7px 10px;font-size:14px;width:110px;"
+                   oninput="syncHex('bg_color')">
+          </div>
+        </div>
+        <div class="field">
+          <label>Panel Color</label>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <input type="color" id="panel_color" value="{panel_color}" style="width:48px;height:38px;border:none;background:none;cursor:pointer;padding:2px;">
+            <input type="text" id="panel_color_hex" value="{panel_color}" maxlength="7"
+                   style="background:#1e1f22;color:#f2f3f5;border:1px solid #4e5058;border-radius:6px;padding:7px 10px;font-size:14px;width:110px;"
+                   oninput="syncHex('panel_color')">
+          </div>
+        </div>
+        <div class="field">
+          <label>Accent Color <span style="color:#b5bac1;font-size:12px;">(stripe, ring, bar, level number)</span></label>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <input type="color" id="accent_color" value="{accent_color}" style="width:48px;height:38px;border:none;background:none;cursor:pointer;padding:2px;">
+            <input type="text" id="accent_color_hex" value="{accent_color}" maxlength="7"
+                   style="background:#1e1f22;color:#f2f3f5;border:1px solid #4e5058;border-radius:6px;padding:7px 10px;font-size:14px;width:110px;"
+                   oninput="syncHex('accent_color')">
+          </div>
+        </div>
+        <div class="field">
+          <label>Text Color</label>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <input type="color" id="text_color" value="{text_color}" style="width:48px;height:38px;border:none;background:none;cursor:pointer;padding:2px;">
+            <input type="text" id="text_color_hex" value="{text_color}" maxlength="7"
+                   style="background:#1e1f22;color:#f2f3f5;border:1px solid #4e5058;border-radius:6px;padding:7px 10px;font-size:14px;width:110px;"
+                   oninput="syncHex('text_color')">
+          </div>
+        </div>
+        <div class="field">
+          <label>XP Bar Track Color</label>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <input type="color" id="bar_bg_color" value="{bar_bg_color}" style="width:48px;height:38px;border:none;background:none;cursor:pointer;padding:2px;">
+            <input type="text" id="bar_bg_color_hex" value="{bar_bg_color}" maxlength="7"
+                   style="background:#1e1f22;color:#f2f3f5;border:1px solid #4e5058;border-radius:6px;padding:7px 10px;font-size:14px;width:110px;"
+                   oninput="syncHex('bar_bg_color')">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Preview -->
+    <div class="card" style="margin-top:4px;">
+      <div class="card-header"><div><h3>Live Preview</h3><p>Updates as you change colors above</p></div></div>
+      <div class="card-body" style="padding:24px 0 8px 0;">
+        <div id="rc-preview" style="
+          position:relative;width:100%;max-width:720px;margin:0 auto;border-radius:16px;
+          height:190px;display:flex;align-items:center;overflow:hidden;
+          background:{bg_color};transition:background .2s;box-shadow:0 4px 24px #0008;">
+
+          <!-- panel -->
+          <div id="rc-panel" style="
+            position:absolute;inset:16px;border-radius:14px;
+            background:{panel_color};transition:background .2s;"></div>
+
+          <!-- accent stripe -->
+          <div id="rc-stripe" style="
+            position:absolute;left:16px;top:16px;bottom:16px;width:6px;border-radius:4px;
+            background:{accent_color};transition:background .2s;"></div>
+
+          <!-- avatar ring -->
+          <div id="rc-ring" style="
+            position:absolute;left:42px;top:50%;transform:translateY(-50%);
+            width:140px;height:140px;border-radius:50%;
+            background:{accent_color};transition:background .2s;display:flex;align-items:center;justify-content:center;">
+            <div style="width:130px;height:130px;border-radius:50%;background:#4e5058;display:flex;align-items:center;justify-content:center;font-size:36px;">👤</div>
+          </div>
+
+          <!-- text block -->
+          <div style="position:absolute;left:202px;right:120px;top:28px;">
+            <div id="rc-username" style="font-size:22px;font-weight:700;color:{text_color};transition:color .2s;margin-bottom:4px;">Username</div>
+            <div style="font-size:11px;color:#b5bac1;margin-bottom:6px;">SERVER RANK &nbsp;
+              <span id="rc-rank" style="color:{accent_color};font-weight:600;transition:color .2s;">#1</span>
+            </div>
+            <!-- bar track -->
+            <div id="rc-bar-bg" style="width:100%;height:20px;border-radius:10px;background:{bar_bg_color};transition:background .2s;overflow:hidden;margin-bottom:6px;">
+              <div id="rc-bar-fill" style="width:65%;height:100%;border-radius:10px;background:{accent_color};transition:background .2s;"></div>
+            </div>
+            <div style="font-size:11px;color:#b5bac1;display:flex;justify-content:space-between;">
+              <span>6500 / 10000 XP</span><span>Total: 41500 XP</span>
+            </div>
+          </div>
+
+          <!-- level badge -->
+          <div style="position:absolute;right:28px;top:28px;text-align:center;">
+            <div style="font-size:11px;color:#b5bac1;letter-spacing:1px;">LEVEL</div>
+            <div id="rc-lvl" style="font-size:36px;font-weight:700;color:{accent_color};transition:color .2s;line-height:1.1;">15</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    </form>
+
+    <script>
+    const RC_FIELDS = ['bg_color','panel_color','accent_color','text_color','bar_bg_color'];
+
+    function syncHex(id) {{
+      const hex = document.getElementById(id+'_hex').value;
+      if (/^#[0-9A-Fa-f]{{6}}$/.test(hex)) {{
+        document.getElementById(id).value = hex;
+        updatePreview();
+      }}
+    }}
+
+    RC_FIELDS.forEach(id => {{
+      document.getElementById(id).addEventListener('input', () => {{
+        document.getElementById(id+'_hex').value = document.getElementById(id).value;
+        updatePreview();
+      }});
+    }});
+
+    function updatePreview() {{
+      const bg     = document.getElementById('bg_color').value;
+      const panel  = document.getElementById('panel_color').value;
+      const acc    = document.getElementById('accent_color').value;
+      const txt    = document.getElementById('text_color').value;
+      const barBg  = document.getElementById('bar_bg_color').value;
+
+      document.getElementById('rc-preview').style.background  = bg;
+      document.getElementById('rc-panel').style.background    = panel;
+      document.getElementById('rc-stripe').style.background   = acc;
+      document.getElementById('rc-ring').style.background     = acc;
+      document.getElementById('rc-rank').style.color          = acc;
+      document.getElementById('rc-bar-fill').style.background = acc;
+      document.getElementById('rc-lvl').style.color           = acc;
+      document.getElementById('rc-username').style.color      = txt;
+      document.getElementById('rc-bar-bg').style.background   = barBg;
+    }}
+
+    function saveRC(e) {{
+      if (e) e.preventDefault();
+      fetch('/api/rankcard/save', {{
+        method: 'POST',
+        headers: {{'Content-Type':'application/json'}},
+        body: JSON.stringify({{
+          gid: '{gid}',
+          bg_color:     document.getElementById('bg_color').value,
+          panel_color:  document.getElementById('panel_color').value,
+          accent_color: document.getElementById('accent_color').value,
+          text_color:   document.getElementById('text_color').value,
+          bar_bg_color: document.getElementById('bar_bg_color').value
+        }})
+      }}).then(r => r.json()).then(() => {{
+        const t = document.createElement('div');
+        t.textContent = '✅ Rank card saved!';
+        Object.assign(t.style, {{position:'fixed',bottom:'24px',right:'24px',background:'#23a55a',
+          color:'#fff',padding:'12px 20px',borderRadius:'6px',fontWeight:'600',fontSize:'14px',zIndex:'9999'}});
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), 2500);
+      }});
+    }}
+
+    // Wire save-bar button
+    document.addEventListener('DOMContentLoaded', () => {{
+      const sbSave = document.getElementById('btn-save');
+      if (sbSave) sbSave.addEventListener('click', saveRC);
+    }});
+    </script>
+    """
+    return render(gid, 'rankcard-settings', '🎨 Rank Card', 'Customize how the /rankcard image looks for your server', body)
+
+@app.route('/api/rankcard/save', methods=['POST'])
+def api_rankcard_save():
+    gid  = get_api_gid()
+    data = request.json
+    allowed = {'bg_color','panel_color','accent_color','text_color','bar_bg_color'}
+    cfg  = load('config.json')
+    cfg.setdefault(gid, {}).setdefault('rankcard', {}).update(
+        {k: v for k, v in data.items() if k in allowed}
+    )
+    save('config.json', cfg)
     return jsonify({'ok': True})
 
 # ══════════════════════════════════════════════════════════
