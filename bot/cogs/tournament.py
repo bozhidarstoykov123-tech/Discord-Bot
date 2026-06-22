@@ -398,10 +398,14 @@ class Tournament(commands.Cog):
         )
 
     # ── /tadd ─────────────────────────────────────────────
-    @app_commands.command(name="tadd", description="Manually add a player to the tournament (admin)")
-    @app_commands.describe(player_name="Player's in-game name")
+    @app_commands.command(name="tadd", description="Add a Discord member to the tournament (admin)")
+    @app_commands.describe(
+        member="The Discord member to add",
+        player_name="In-game name (leave empty to use their Discord display name)"
+    )
     @app_commands.default_permissions(manage_guild=True)
-    async def tadd(self, interaction: discord.Interaction, player_name: str):
+    async def tadd(self, interaction: discord.Interaction,
+                   member: discord.Member, player_name: str = None):
         gid = str(interaction.guild.id)
         name, t = get_active(gid)
 
@@ -410,22 +414,43 @@ class Tournament(commands.Cog):
                 embed=err("No open tournament to add players to."), ephemeral=True)
 
         players = t.get('players', [])
+
+        # Check if this member is already registered
+        uid = str(member.id)
+        if any(p.endswith(f"[{uid}]") for p in players):
+            return await interaction.response.send_message(
+                embed=err(f"{member.mention} is already registered in the tournament!"),
+                ephemeral=True)
+
         if len(players) >= t['max_players']:
             return await interaction.response.send_message(
                 embed=err(f"Tournament is full! ({t['max_players']}/{t['max_players']})"),
                 ephemeral=True)
 
-        players.append(f"{player_name}[admin-added]")
+        display = player_name or member.display_name
+        players.append(f"{display}[{uid}]")
         t['players'] = players
 
         tours = get_tournaments(gid)
         tours[name] = t
         save_tournaments(gid, tours)
 
+        spots_left = t['max_players'] - len(players)
+        em = discord.Embed(
+            title="✅ Player Added!",
+            description=(
+                f"{member.mention} has been added to **{name}** as **{display}**!\n"
+                f"**Players:** {len(players)}/{t['max_players']}"
+                + (f"\n*{spots_left} spot(s) left*" if spots_left else "\n🔥 **Tournament is full!**")
+            ),
+            color=discord.Color.green()
+        )
+
+        # Notify in channel + ping the added member
         await interaction.response.send_message(
-            embed=ok(f"Added {player_name}",
-                     f"**{player_name}** added to **{name}**. ({len(players)}/{t['max_players']})"),
-            ephemeral=True)
+            content=f"🏎️ {member.mention} — you've been added to the **{name}** Smash Karts tournament!",
+            embed=em
+        )
 
     # ── /tend ─────────────────────────────────────────────
     @app_commands.command(name="tend", description="End/cancel the current tournament")
