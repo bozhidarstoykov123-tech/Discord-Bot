@@ -231,15 +231,75 @@ class Games(commands.Cog):
         )
 
     # ── /poll ─────────────────────────────────────────────
-    @app_commands.command(name="poll", description="Create a poll")
-    @app_commands.describe(question="The poll question")
-    async def poll(self, interaction: discord.Interaction, question: str):
-        em = discord.Embed(title="📊 Poll", description=question, color=discord.Color.blue())
-        em.set_footer(text=f"By {interaction.user.display_name}")
+    @app_commands.command(name="poll", description="Create a poll with up to 10 options")
+    @app_commands.describe(
+        question="The poll question",
+        options="Options separated by | (e.g. Yes | No | Maybe) — leave empty for ✅/❌",
+        duration="Auto-close after this many minutes (1–1440)"
+    )
+    async def poll(self, interaction: discord.Interaction,
+                   question: str, options: str = None, duration: int = None):
+        POLL_EMOJIS = ['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','6️⃣','7️⃣','8️⃣','9️⃣','🔟']
+
+        if options:
+            choices = [o.strip() for o in options.split("|") if o.strip()]
+            if len(choices) < 2:
+                return await interaction.response.send_message(
+                    embed=discord.Embed(description="❌ Provide at least 2 options separated by `|`",
+                                        color=discord.Color.red()), ephemeral=True)
+            if len(choices) > 10:
+                return await interaction.response.send_message(
+                    embed=discord.Embed(description="❌ Maximum 10 options.",
+                                        color=discord.Color.red()), ephemeral=True)
+        else:
+            choices = None
+
+        em = discord.Embed(title=f"📊 {question}", color=discord.Color.blurple())
+        em.set_footer(
+            text=f"Poll by {interaction.user.display_name}"
+                 + (f" · Closes in {duration} min" if duration else ""),
+            icon_url=interaction.user.display_avatar.url
+        )
+        if choices:
+            em.description = "\n".join(f"{POLL_EMOJIS[i]}  {opt}" for i, opt in enumerate(choices))
+        else:
+            em.description = "React with ✅ or ❌ to vote!"
+
         await interaction.response.send_message(embed=em)
         msg = await interaction.original_response()
-        await msg.add_reaction("✅")
-        await msg.add_reaction("❌")
+
+        if choices:
+            for i in range(len(choices)):
+                await msg.add_reaction(POLL_EMOJIS[i])
+        else:
+            await msg.add_reaction("✅")
+            await msg.add_reaction("❌")
+
+        if duration and 1 <= duration <= 1440:
+            import asyncio as _asyncio
+            await _asyncio.sleep(duration * 60)
+            try:
+                msg = await interaction.channel.fetch_message(msg.id)
+                active_emojis = POLL_EMOJIS[:len(choices)] if choices else ["✅", "❌"]
+                results = {str(r.emoji): r.count - 1 for r in msg.reactions
+                           if str(r.emoji) in active_emojis}
+                total = sum(results.values())
+                winner = max(results, key=results.get) if total else None
+                lines = []
+                for emoji, count in results.items():
+                    pct = round(count / total * 100) if total else 0
+                    b = "█" * round(pct / 10) + "░" * (10 - round(pct / 10))
+                    label = (choices[POLL_EMOJIS.index(emoji)] if choices and emoji in POLL_EMOJIS
+                             else ("Yes" if emoji == "✅" else "No"))
+                    lines.append(f"{emoji} **{label}**\n`[{b}]` {count} vote(s) ({pct}%)"
+                                 + (" 👑" if emoji == winner and total > 0 else ""))
+                close_em = discord.Embed(title=f"📊 Poll Closed — {question}",
+                                         description="\n\n".join(lines),
+                                         color=discord.Color.green())
+                close_em.set_footer(text=f"Total votes: {total}")
+                await interaction.channel.send(embed=close_em, reference=msg)
+            except Exception as e:
+                print(f"[Poll close error]: {e}")
 
     # ── /joke ─────────────────────────────────────────────
     @app_commands.command(name="joke", description="Tell a joke")
@@ -255,12 +315,23 @@ class Games(commands.Cog):
         ))
 
     # ── /avatar ───────────────────────────────────────────
-    @app_commands.command(name="avatar", description="Show someone's avatar")
-    @app_commands.describe(member="Who to check")
+    @app_commands.command(name="avatar", description="Show a member's full-size avatar")
+    @app_commands.describe(member="Who to check (leave empty for yourself)")
     async def avatar(self, interaction: discord.Interaction, member: discord.Member = None):
         member = member or interaction.user
-        em = discord.Embed(title=f"🖼️ {member.display_name}'s Avatar", color=discord.Color.blue())
-        em.set_image(url=member.display_avatar.url)
+        color = member.color if member.color.value else discord.Color.blurple()
+        em = discord.Embed(title=f"🖼️ {member.display_name}'s Avatar", color=color)
+        em.set_image(url=f"{member.display_avatar.url}?size=1024")
+        avatar_hash = member.display_avatar.key
+        if avatar_hash:
+            cdn = f"https://cdn.discordapp.com/avatars/{member.id}/{avatar_hash}"
+            ext = "gif" if avatar_hash.startswith("a_") else "png"
+            links = [f"[PNG]({cdn}.png?size=1024)", f"[JPG]({cdn}.jpg?size=1024)", f"[WebP]({cdn}.webp?size=1024)"]
+            if ext == "gif":
+                links.append(f"[GIF]({cdn}.gif?size=1024)")
+            em.description = "**Download:** " + " · ".join(links)
+        if member.guild_avatar:
+            em.set_footer(text="Showing server avatar · member also has a global avatar")
         await interaction.response.send_message(embed=em)
 
 async def setup(bot):

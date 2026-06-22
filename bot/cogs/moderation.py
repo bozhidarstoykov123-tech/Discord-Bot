@@ -467,25 +467,92 @@ class Moderation(commands.Cog):
         await interaction.response.send_message(embed=em)
 
     # ── /userinfo ─────────────────────────────────────────
-    @app_commands.command(name="userinfo", description="Show user information")
-    @app_commands.describe(member="Who to check")
+    @app_commands.command(name="userinfo", description="Show detailed info about a member")
+    @app_commands.describe(member="Who to check (leave empty for yourself)")
     async def userinfo(self, interaction: discord.Interaction, member: discord.Member = None):
         member = member or interaction.user
-        w      = load('warnings.json').get(str(interaction.guild.id), {}).get(str(member.id), [])
-        notes  = load('notes.json').get(str(interaction.guild.id), {}).get(str(member.id), [])
-        em = discord.Embed(title=f"👤 {member.display_name}", color=member.color or discord.Color.blurple(), timestamp=datetime.now())
-        em.set_thumbnail(url=member.display_avatar.url)
-        em.add_field(name="🆔 ID",        value=f"`{member.id}`")
-        em.add_field(name="📅 Joined",    value=member.joined_at.strftime("%d/%m/%Y") if member.joined_at else '?')
-        em.add_field(name="📅 Created",   value=member.created_at.strftime("%d/%m/%Y"))
-        em.add_field(name="⚠️ Warnings",  value=len(w))
-        em.add_field(name="📝 Mod Notes", value=len(notes))
-        em.add_field(name="🤖 Bot?",      value="Yes" if member.bot else "No")
-        roles = [r.mention for r in member.roles[1:]]
-        em.add_field(name=f"🎭 Roles ({len(roles)})", value=' '.join(roles[:10]) or "None", inline=False)
+        gid = str(interaction.guild.id)
+        uid = str(member.id)
+
+        warnings = load('warnings.json').get(gid, {}).get(uid, [])
+        notes    = load('notes.json').get(gid, {}).get(uid, [])
+
+        # XP & level
+        def _xp_for_level(l): return 5 * (l ** 2) + 50 * l + 100
+        def _total_xp(l): return sum(_xp_for_level(i) for i in range(l))
+        def _get_level(xp):
+            lvl = 0
+            while xp >= _total_xp(lvl + 1):
+                lvl += 1
+                if lvl > 500: break
+            return lvl
+
+        lvl_data = load('levels.json').get(gid, {}).get(uid, {"xp": 0})
+        xp = lvl_data.get("xp", 0)
+        level = _get_level(xp)
+        cur_xp = xp - _total_xp(level)
+        needed_xp = _xp_for_level(level)
+        fill = round((cur_xp / needed_xp) * 10) if needed_xp else 0
+        progress_bar = "█" * fill + "░" * (10 - fill)
+
+        # Roles
+        roles = [r for r in reversed(member.roles) if r.name != "@everyone"]
+        roles_str = " ".join(r.mention for r in roles[:10]) or "*No roles*"
+        if len(roles) > 10:
+            roles_str += f" *+{len(roles)-10} more*"
+
+        # Dates
+        from datetime import timezone
+        now = datetime.now(timezone.utc)
+        account_age = (now - member.created_at).days
+        server_age  = (now - member.joined_at).days if member.joined_at else 0
+
+        # Join position
+        sorted_members = sorted(interaction.guild.members, key=lambda m: m.joined_at or now)
+        join_pos = next((i+1 for i, m in enumerate(sorted_members) if m.id == member.id), "?")
+
+        # Status
         status_map = {discord.Status.online: "🟢 Online", discord.Status.idle: "🟡 Idle",
-                      discord.Status.dnd: "🔴 DND", discord.Status.offline: "⚫ Offline"}
-        em.add_field(name="💬 Status", value=status_map.get(member.status, "Unknown"))
+                      discord.Status.dnd: "🔴 Do Not Disturb", discord.Status.offline: "⚫ Offline"}
+
+        # Badges
+        flags = member.public_flags
+        badges = []
+        if flags.staff:                  badges.append("👨‍💼 Discord Staff")
+        if flags.partner:                badges.append("🤝 Partner")
+        if flags.hypesquad:              badges.append("🏠 HypeSquad")
+        if flags.bug_hunter:             badges.append("🐛 Bug Hunter")
+        if flags.early_supporter:        badges.append("⭐ Early Supporter")
+        if flags.verified_bot_developer: badges.append("🤖 Bot Dev")
+        if member.premium_since:         badges.append("💜 Server Booster")
+
+        color = member.color if member.color.value else discord.Color.blurple()
+        em = discord.Embed(title=f"👤 {member.display_name}", color=color,
+                           timestamp=datetime.now(timezone.utc))
+        em.set_thumbnail(url=member.display_avatar.url)
+
+        em.add_field(name="🏷️ Tag",     value=f"`{member}`",      inline=True)
+        em.add_field(name="🆔 ID",      value=f"`{member.id}`",   inline=True)
+        em.add_field(name="📡 Status",  value=status_map.get(member.status, "⚫ Offline"), inline=True)
+
+        em.add_field(name="📅 Account Created",
+                     value=f"<t:{int(member.created_at.timestamp())}:D>\n*{account_age:,} days ago*", inline=True)
+        em.add_field(name="📥 Joined Server",
+                     value=f"<t:{int(member.joined_at.timestamp())}:D>\n*{server_age:,} days ago*" if member.joined_at else "?", inline=True)
+        em.add_field(name="📊 Join Position", value=f"`#{join_pos}`", inline=True)
+
+        em.add_field(name=f"🎭 Roles [{len(roles)}]", value=roles_str, inline=False)
+
+        em.add_field(name="⭐ Level & XP",
+                     value=f"Level **{level}** — `{xp:,}` total XP\n`[{progress_bar}]` {cur_xp}/{needed_xp}", inline=True)
+        em.add_field(name="⚠️ Warnings",
+                     value=f"`{len(warnings)}` warning(s)" + (f"\n📝 `{len(notes)}` mod note(s)" if notes else ""), inline=True)
+
+        if badges:
+            em.add_field(name="🏅 Badges", value="  ".join(badges), inline=False)
+
+        em.set_footer(text=f"{'🤖 Bot' if member.bot else f'Requested by {interaction.user}'}",
+                      icon_url=interaction.user.display_avatar.url)
         await interaction.response.send_message(embed=em)
 
     # ── /setwelcome / /setautorole ─────────────────────────
