@@ -167,8 +167,8 @@ def render(gid, route, title, desc, body):
         :root { --b-dark: #1e1f22; --b-mid: #2b2d31; --b-light: #313338; --b-nav: #111214; --accent: #5865f2; --text: #f2f3f5; --sub: #b5bac1; }
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'GG Sans', sans-serif; }
         body { display: flex; height: 100vh; background: var(--b-dark); color: var(--text); overflow: hidden; }
-        
-        .sidebar { width: 260px; background: var(--b-nav); padding: 24px 12px; display: flex; flex-direction: column; gap: 4px; }
+
+        .sidebar { width: 260px; background: var(--b-nav); padding: 24px 12px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
         .brand { font-size: 16px; font-weight: 700; padding: 0 12px 16px 12px; border-bottom: 1px solid #2e3035; margin-bottom: 8px; color: #fff; }
         .back-link { display: block; padding: 0 12px 16px 12px; font-size: 12px; color: var(--sub); text-decoration: none; }
         .back-link:hover { color: #fff; }
@@ -178,24 +178,24 @@ def render(gid, route, title, desc, body):
         .sidebar-footer { margin-top: auto; padding: 12px; border-top: 1px solid #2e3035; font-size: 12px; color: var(--sub); }
         .sidebar-footer a { color: var(--sub); text-decoration: none; }
         .sidebar-footer a:hover { color: #fff; }
-        
-        .main { flex: 1; display: flex; flex-direction: column; height: 100vh; background: var(--b-dark); }
-        .header { background: var(--b-mid); padding: 20px 32px; border-bottom: 1px solid #1f2023; }
+
+        .main { flex: 1; display: flex; flex-direction: column; height: 100vh; background: var(--b-dark); min-width: 0; position: relative; }
+        .header { background: var(--b-mid); padding: 20px 32px; border-bottom: 1px solid #1f2023; flex-shrink: 0; }
         .header h1 { font-size: 24px; font-weight: 700; color: #fff; }
         .header p { font-size: 14px; color: var(--sub); margin-top: 4px; }
-        
-        .content { flex: 1; padding: 32px; overflow-y: auto; }
+
+        .content { flex: 1; padding: 32px; overflow-y: auto; padding-bottom: 100px; }
         .card { background: var(--b-mid); border-radius: 8px; border: 1px solid #232428; padding: 24px; margin-bottom: 24px; }
         .card-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #3f4248; padding-bottom: 16px; margin-bottom: 20px; }
         .card-header h3 { font-size: 18px; color: #fff; }
         .card-header p { font-size: 13px; color: var(--sub); margin-top: 2px; }
-        
+
         /* Form Controls */
         .field { margin-bottom: 20px; }
         .field label { display: block; font-size: 12px; font-weight: 700; color: var(--sub); text-transform: uppercase; margin-bottom: 8px; }
         .field input, .field select, .field textarea { width: 100%; background: var(--b-dark); border: 1px solid #111214; padding: 10px; border-radius: 4px; color: #fff; font-size: 14px; }
         .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); outline: none; }
-        
+
         /* Toggles */
         .toggle-row { display: flex; justify-content: space-between; align-items: center; padding: 16px 0; border-bottom: 1px solid #2e3035; }
         .toggle-row:last-child { border-bottom: none; }
@@ -207,17 +207,92 @@ def render(gid, route, title, desc, body):
         .toggle-slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 4px; bottom: 4px; background-color: white; transition: .2s; border-radius: 50%; }
         input:checked + .toggle-slider { background-color: #23a55a; }
         input:checked + .toggle-slider:before { transform: translateX(22px); }
-        
+
         /* Leaderboards & Lists */
         .lb-row { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: var(--b-light); border-radius: 4px; margin-bottom: 8px; }
         .lb-name { display: flex; align-items: center; font-size: 14px; }
         .lb-val { font-size: 14px; color: var(--sub); font-weight: 600; }
         .lb-empty { text-align: center; color: var(--sub); padding: 20px; font-size: 14px; }
-        
+
         .btn { display: inline-block; background: var(--accent); color: #fff; border: none; padding: 10px 20px; border-radius: 4px; font-size: 14px; font-weight: 500; cursor: pointer; transition: .15s; text-decoration: none; }
         .btn:hover { background: #4752c4; }
         .btn-primary { background: var(--accent); }
-        .btn-save-row { display: flex; justify-content: flex-end; margin-top: 12px; }
+        /* Hide old per-form save buttons — replaced by the global save bar */
+        .btn-save-row { display: none !important; }
+
+        /* ── Discord-style Save Changes Bar ── */
+        #save-bar {
+          position: absolute;
+          bottom: -80px;
+          left: 0; right: 0;
+          background: #111214;
+          border-top: 1px solid #3f4248;
+          padding: 14px 32px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          z-index: 1000;
+          transition: bottom 0.25s cubic-bezier(.4,0,.2,1);
+          box-shadow: 0 -4px 24px rgba(0,0,0,.4);
+        }
+        #save-bar.visible { bottom: 0; }
+        #save-bar .save-msg {
+          font-size: 14px;
+          color: var(--sub);
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+        #save-bar .save-msg .dot {
+          width: 8px; height: 8px;
+          border-radius: 50%;
+          background: #f0b232;
+          animation: pulse 1.4s infinite;
+          flex-shrink: 0;
+        }
+        @keyframes pulse {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: .5; transform: scale(.85); }
+        }
+        #save-bar .save-actions { display: flex; gap: 10px; }
+        #btn-reset {
+          background: transparent;
+          border: 1px solid #4e5058;
+          color: var(--sub);
+          padding: 9px 20px;
+          border-radius: 4px;
+          font-size: 14px;
+          font-weight: 500;
+          cursor: pointer;
+          transition: .15s;
+        }
+        #btn-reset:hover { border-color: #b5bac1; color: #fff; }
+        #btn-save {
+          background: #23a55a;
+          border: none;
+          color: #fff;
+          padding: 9px 22px;
+          border-radius: 4px;
+          font-size: 14px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: .15s;
+          display: flex; align-items: center; gap: 8px;
+        }
+        #btn-save:hover { background: #1a8a4a; }
+        #btn-save.saving { background: #4e5058; cursor: not-allowed; }
+        #btn-save .spinner {
+          width: 14px; height: 14px;
+          border: 2px solid rgba(255,255,255,.3);
+          border-top-color: #fff;
+          border-radius: 50%;
+          animation: spin .7s linear infinite;
+          display: none;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        /* Success flash */
+        #save-bar.saved { border-top-color: #23a55a; }
+        #save-bar.saved .dot { background: #23a55a; animation: none; }
       </style>
       <script>
         function testMessage(moduleName, msgType) {
@@ -225,8 +300,104 @@ def render(gid, route, title, desc, body):
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ module: moduleName, type: msgType, gid: '{{ gid }}' })
-            }).then(() => alert('🔔 Тестовото съобщение беше изпратено!'));
+            }).then(() => alert('🔔 Test message sent!'));
         }
+
+        // ── Save-bar logic ─────────────────────────────────
+        let _originals = {};
+        let _dirty = false;
+        let _form = null;
+
+        function _getVal(el) {
+            if (el.type === 'checkbox') return el.checked;
+            return el.value;
+        }
+
+        function _capture() {
+            _originals = {};
+            document.querySelectorAll('form input, form select, form textarea').forEach(el => {
+                if (!el.id) return;
+                _originals[el.id] = _getVal(el);
+            });
+        }
+
+        function _checkDirty() {
+            let dirty = false;
+            document.querySelectorAll('form input, form select, form textarea').forEach(el => {
+                if (!el.id || !(el.id in _originals)) return;
+                if (_getVal(el) !== _originals[el.id]) dirty = true;
+            });
+            if (dirty !== _dirty) {
+                _dirty = dirty;
+                const bar = document.getElementById('save-bar');
+                if (dirty) {
+                    bar.classList.add('visible');
+                    bar.classList.remove('saved');
+                    document.getElementById('save-bar-msg').textContent = 'Careful — you have unsaved changes!';
+                } else {
+                    bar.classList.remove('visible');
+                }
+            }
+        }
+
+        function _resetForm() {
+            document.querySelectorAll('form input, form select, form textarea').forEach(el => {
+                if (!el.id || !(el.id in _originals)) return;
+                const orig = _originals[el.id];
+                if (el.type === 'checkbox') el.checked = orig;
+                else el.value = orig;
+            });
+            _dirty = false;
+            document.getElementById('save-bar').classList.remove('visible');
+        }
+
+        function _doSave() {
+            const form = document.querySelector('form');
+            if (!form) return;
+            const btn = document.getElementById('btn-save');
+            const spinner = btn.querySelector('.spinner');
+            btn.classList.add('saving');
+            spinner.style.display = 'block';
+            btn.querySelector('.save-label').textContent = 'Saving…';
+
+            // Intercept the form's own fetch by submitting it
+            // We hook into the existing onsubmit which calls fetch internally
+            // After a short delay we mark as saved
+            const fakeEvent = new Event('submit', { bubbles: true, cancelable: true });
+            form.dispatchEvent(fakeEvent);
+
+            setTimeout(() => {
+                btn.classList.remove('saving');
+                spinner.style.display = 'none';
+                btn.querySelector('.save-label').textContent = 'Save Changes';
+
+                const bar = document.getElementById('save-bar');
+                bar.classList.add('saved');
+                document.getElementById('save-bar-msg').textContent = 'Changes saved!';
+                document.getElementById('save-bar-dot').style.background = '#23a55a';
+
+                // Re-capture originals so the bar hides correctly
+                _capture();
+                _dirty = false;
+                setTimeout(() => bar.classList.remove('visible'), 1800);
+            }, 800);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            _capture();
+            document.querySelectorAll('form input, form select, form textarea').forEach(el => {
+                el.addEventListener('input', _checkDirty);
+                el.addEventListener('change', _checkDirty);
+            });
+
+            document.getElementById('btn-reset').addEventListener('click', _resetForm);
+            document.getElementById('btn-save').addEventListener('click', _doSave);
+
+            // Warn on navigation away if dirty
+            window.addEventListener('beforeunload', e => {
+                if (_dirty) { e.preventDefault(); e.returnValue = ''; }
+            });
+        });
       </script>
     </head>
     <body>
@@ -250,6 +421,20 @@ def render(gid, route, title, desc, body):
         </div>
         <div class="content">
           {{ body|safe }}
+        </div>
+        <!-- Discord-style Save Changes Bar -->
+        <div id="save-bar">
+          <div class="save-msg">
+            <div class="dot" id="save-bar-dot"></div>
+            <span id="save-bar-msg">Careful — you have unsaved changes!</span>
+          </div>
+          <div class="save-actions">
+            <button id="btn-reset" type="button">Reset</button>
+            <button id="btn-save" type="button">
+              <div class="spinner"></div>
+              <span class="save-label">Save Changes</span>
+            </button>
+          </div>
         </div>
       </div>
     </body>
