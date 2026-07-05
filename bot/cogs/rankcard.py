@@ -6,32 +6,11 @@ import aiohttp
 import asyncio
 import io
 import os
-from utils import load, err
+from utils import load, err, xp_progress
 
 FONT_DIR  = "/usr/share/fonts/truetype/dejavu"
 FONT_BOLD = os.path.join(FONT_DIR, "DejaVuSans-Bold.ttf")
 FONT_REG  = os.path.join(FONT_DIR, "DejaVuSans.ttf")
-
-# ── XP helpers ────────────────────────────────────────────
-def xp_for_level(level):
-    return 5 * (level ** 2) + 50 * level + 100
-
-def total_xp_for_level(level):
-    return sum(xp_for_level(i) for i in range(level))
-
-def get_level(xp):
-    level = 0
-    while xp >= total_xp_for_level(level + 1):
-        level += 1
-        if level > 500:
-            break
-    return level
-
-def xp_progress(xp):
-    level  = get_level(xp)
-    cur    = xp - total_xp_for_level(level)
-    needed = xp_for_level(level)
-    return level, cur, needed
 
 def hex_to_rgb(hex_str: str, fallback=(88, 101, 242)) -> tuple:
     try:

@@ -3,34 +3,7 @@ from discord.ext import commands, tasks
 from discord import app_commands
 import asyncio
 import time
-import re
-from utils import load, save, ok, err
-
-def parse_duration(text: str) -> int | None:
-    """Parse strings like '30m', '2h', '1d 6h', '90s' into seconds."""
-    pattern = re.findall(r'(\d+)\s*([smhd])', text.lower())
-    if not pattern:
-        return None
-    total = 0
-    multipliers = {'s': 1, 'm': 60, 'h': 3600, 'd': 86400}
-    for amount, unit in pattern:
-        total += int(amount) * multipliers[unit]
-    return total if total > 0 else None
-
-def format_duration(seconds: int) -> str:
-    parts = []
-    if seconds >= 86400:
-        parts.append(f"{seconds // 86400}d")
-        seconds %= 86400
-    if seconds >= 3600:
-        parts.append(f"{seconds // 3600}h")
-        seconds %= 3600
-    if seconds >= 60:
-        parts.append(f"{seconds // 60}m")
-        seconds %= 60
-    if seconds:
-        parts.append(f"{seconds}s")
-    return " ".join(parts) or "0s"
+from utils import load, save, ok, err, parse_duration, format_duration
 
 
 class Reminders(commands.Cog):

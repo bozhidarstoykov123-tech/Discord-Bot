@@ -2,23 +2,7 @@ import discord
 from discord.ext import commands
 from discord import app_commands
 from datetime import datetime, timezone
-from utils import load
-
-def xp_for_level(level):
-    return 5 * (level ** 2) + 50 * level + 100
-
-def total_xp_for_level(level):
-    return sum(xp_for_level(i) for i in range(level))
-
-def get_level(xp):
-    level = 0
-    while xp >= total_xp_for_level(level + 1):
-        level += 1
-        if level > 500:
-            break
-    return level
-
-MEDALS = ['🥇', '🥈', '🥉']
+from utils import load, get_level, MEDALS
 
 class Utility(commands.Cog):
     def __init__(self, bot):

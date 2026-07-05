@@ -3,21 +3,7 @@ from discord.ext import commands
 from discord import app_commands
 from datetime import datetime, timezone
 import time
-from utils import load
-
-def xp_for_level(level):
-    return 5 * (level ** 2) + 50 * level + 100
-
-def total_xp_for_level(level):
-    return sum(xp_for_level(i) for i in range(level))
-
-def get_level(xp):
-    level = 0
-    while xp >= total_xp_for_level(level + 1):
-        level += 1
-        if level > 500:
-            break
-    return level
+from utils import load, get_level
 
 _start_time = time.time()
 

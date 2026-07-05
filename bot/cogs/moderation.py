@@ -4,8 +4,7 @@ from discord.ext import commands
 from discord import app_commands
 from datetime import datetime, timedelta
 import asyncio
-import re
-from utils import load, save, ok, err, info
+from utils import load, save, ok, err, info, get_level, xp_for_level, total_xp_for_level, parse_hex_color
 
 # ── Helpers ────────────────────────────────────────────────
 def get_mc(guild_id):
@@ -18,11 +17,7 @@ async def log_action(bot, guild, title, description, color=None):
     if not ch_id: return
     ch = bot.get_channel(int(ch_id))
     if not ch: return
-    try:
-        punch_hex = mc.get('punch_color', '#ed4245').replace('#', '')
-        embed_color = int(punch_hex, 16)
-    except:
-        embed_color = 0xed4245
+    embed_color = parse_hex_color(mc.get('punch_color', '#ed4245'), 0xed4245)
     em = discord.Embed(title=title, description=description,
                        color=embed_color, timestamp=datetime.now())
     em.set_footer(text="Mod Log")
@@ -83,7 +78,7 @@ class Moderation(commands.Cog):
         delete_days = max(0, min(7, delete_days))
         await member.ban(reason=reason, delete_message_days=delete_days)
         mc  = get_mc(interaction.guild.id)
-        col = int(mc.get('punch_color','#ed4245').replace('#',''), 16)
+        col = parse_hex_color(mc.get('punch_color', '#ed4245'), 0xed4245)
         em  = discord.Embed(title="🔨 Banned", color=col)
         em.add_field(name="User",   value=f"{member.mention} (`{member}`)")
         em.add_field(name="Reason", value=reason)
@@ -157,7 +152,7 @@ class Moderation(commands.Cog):
     async def kick(self, interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
         await member.kick(reason=reason)
         mc  = get_mc(interaction.guild.id)
-        col = int(mc.get('punch_color','#ed4245').replace('#',''), 16)
+        col = parse_hex_color(mc.get('punch_color', '#ed4245'), 0xed4245)
         em  = discord.Embed(title="👢 Kicked", description=f"{member.mention} was kicked!\n**Reason:** {reason}", color=col)
         em.set_footer(text=f"By {interaction.user}")
         await interaction.response.send_message(embed=em)
@@ -389,10 +384,7 @@ class Moderation(commands.Cog):
                        color: str = "#5865f2",
                        ping_role: discord.Role = None):
         ch = channel or interaction.channel
-        try:
-            col = int(color.replace('#', ''), 16)
-        except:
-            col = 0x5865f2
+        col = parse_hex_color(color)
         em = discord.Embed(title=title, description=message, color=col, timestamp=datetime.now())
         em.set_footer(text=f"{interaction.guild.name}", icon_url=interaction.guild.icon.url if interaction.guild.icon else None)
         ping = f"{ping_role.mention} " if ping_role else ""
@@ -477,21 +469,11 @@ class Moderation(commands.Cog):
         warnings = load('warnings.json').get(gid, {}).get(uid, [])
         notes    = load('notes.json').get(gid, {}).get(uid, [])
 
-        # XP & level
-        def _xp_for_level(l): return 5 * (l ** 2) + 50 * l + 100
-        def _total_xp(l): return sum(_xp_for_level(i) for i in range(l))
-        def _get_level(xp):
-            lvl = 0
-            while xp >= _total_xp(lvl + 1):
-                lvl += 1
-                if lvl > 500: break
-            return lvl
-
         lvl_data = load('levels.json').get(gid, {}).get(uid, {"xp": 0})
         xp = lvl_data.get("xp", 0)
-        level = _get_level(xp)
-        cur_xp = xp - _total_xp(level)
-        needed_xp = _xp_for_level(level)
+        level = get_level(xp)
+        cur_xp = xp - total_xp_for_level(level)
+        needed_xp = xp_for_level(level)
         fill = round((cur_xp / needed_xp) * 10) if needed_xp else 0
         progress_bar = "█" * fill + "░" * (10 - fill)
 

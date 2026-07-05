@@ -1,15 +1,7 @@
-import discord
-from discord.ext import commands, tasks
-from discord import app_commands
-import asyncio
 import random
-from datetime import date
-from utils import load, save, err, ok
+from discord import app_commands
+from daily_base import DailyBase
 
-_last_run_date: dict = {}
-
-# Static fallback list — high-energy gaming songs (Phonk / EDM / Hip-Hop)
-# Used only when community submissions run out. No AI, no external API needed.
 FALLBACK_SONGS = [
     "**Metamorphosis** by *INTERWORLD* — Ultimate high-speed drifts and rocket kills.",
     "**Just Lose It** by *Eminem* — Old-school chaos energy for tight lobbies.",
@@ -34,116 +26,43 @@ FALLBACK_SONGS = [
 ]
 
 
-class SOTD(commands.Cog):
-    def __init__(self, bot):
-        self.bot = bot
-        self.sotd_scheduler.start()
+class SOTD(DailyBase):
+    config_key = 'sotd_settings'
+    community_file = 'community_sotd.json'
+    embed_title = 'Song Of The Day'
+    embed_emoji = '\U0001f3b5'
+    embed_color_name = 'purple'
+    item_name = 'song'
+    scheduler_delay = 65
+    fallback_content = ""
 
-    def cog_unload(self):
-        self.sotd_scheduler.cancel()
-
-    def get_config(self, gid):
-        return load('config.json').get(str(gid), {}).get('sotd_settings', {})
-
-    def get_community_songs(self, gid):
-        return load('community_sotd.json').get(str(gid), [])
-
-    def get_content(self, gid: str) -> str:
-        """Priority: community-submitted songs -> static fallback list (no AI, no external API)."""
-        community = self.get_community_songs(gid)
+    async def get_content(self, gid: str):
+        from utils import load, save
+        community = self.get_community_items(gid)
         if community:
             idx = random.randrange(len(community))
             song = community.pop(idx)
-            all_data = load('community_sotd.json')
+            all_data = load(self.community_file)
             all_data[gid] = community
-            save('community_sotd.json', all_data)
-            return song
+            save(self.community_file, all_data)
+            return song, None
 
-        return random.choice(FALLBACK_SONGS)
-
-    async def run_sotd(self, guild):
-        gid   = str(guild.id)
-        m_cfg = self.get_config(guild.id)
-        if not m_cfg.get('enabled', True): return
-
-        channel = guild.get_channel(int(m_cfg.get('channel_id', 0))) if m_cfg.get('channel_id') else None
-        if not channel: return
-
-        today = date.today()
-        if _last_run_date.get(gid) == today:
-            return
-        _last_run_date[gid] = today
-
-        content = self.get_content(gid)
-
-        color_map = {"blue": discord.Color.blue(), "red": discord.Color.red(),
-                     "orange": discord.Color.orange(), "purple": discord.Color.purple()}
-        embed = discord.Embed(
-            title="🎵 Song Of The Day",
-            description=m_cfg.get('announcement_message', f"> {content}").replace("{content}", content),
-            color=color_map.get("purple", discord.Color.purple())
-        )
-
-        pings = "".join([f"<@&{rid}>" for rid in m_cfg.get('mentioned_roles', [])])
-        msg   = await channel.send(content=pings if pings else None, embed=embed)
-
-        try:
-            thread = await msg.create_thread(
-                name=m_cfg.get('thread_name', "💬 Discussion"),
-                auto_archive_duration=int(m_cfg.get('archive_duration', 1440))
-            )
-            if int(m_cfg.get('slowmode', 0)) > 0:
-                await thread.edit(slowmode_delay=int(m_cfg.get('slowmode', 0)))
-        except: pass
-
-    @tasks.loop(hours=24)
-    async def sotd_scheduler(self):
-        for g in self.bot.guilds:
-            await self.run_sotd(g)
-            await asyncio.sleep(2)
-
-    @sotd_scheduler.before_loop
-    async def before_sotd(self):
-        await self.bot.wait_until_ready()
-        print("⏳ SOTD task is staggering... waiting 65 seconds on startup.")
-        await asyncio.sleep(65)
+        return random.choice(FALLBACK_SONGS), None
 
     @app_commands.command(name="trigger_sotd", description="Test SOTD instantly (Admin)")
     @app_commands.default_permissions(administrator=True)
-    async def trigger_sotd(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True)
-        gid = str(interaction.guild.id)
-        _last_run_date.pop(gid, None)
-        await self.run_sotd(interaction.guild)
-        await interaction.followup.send("✅ SOTD Posted!", ephemeral=True)
+    async def trigger_sotd(self, interaction):
+        await self._trigger(interaction)
 
     @app_commands.command(name="sotd_submit", description="Submit a song for a future Song of the Day!")
     @app_commands.describe(song="Format suggestion: 'Song Name by Artist - short vibe description'")
-    async def sotd_submit(self, interaction: discord.Interaction, song: str):
-        gid = str(interaction.guild.id)
-        if len(song) > 500:
-            return await interaction.response.send_message(
-                embed=err("Your submission is too long! Keep it under 500 characters."), ephemeral=True)
-
-        data = load('community_sotd.json')
-        data.setdefault(gid, [])
-        data[gid].append(song)
-        save('community_sotd.json', data)
-
-        await interaction.response.send_message(
-            embed=ok("Song Submitted!", f"Your song has been added to the queue! ({len(data[gid])} pending)"),
-            ephemeral=True
-        )
+    async def sotd_submit(self, interaction, song: str):
+        await self._submit(interaction, song)
 
     @app_commands.command(name="sotd_queue", description="See how many community songs are pending (Admin)")
     @app_commands.default_permissions(administrator=True)
-    async def sotd_queue(self, interaction: discord.Interaction):
-        gid = str(interaction.guild.id)
-        community = self.get_community_songs(gid)
-        await interaction.response.send_message(
-            embed=ok("SOTD Queue", f"**{len(community)}** community-submitted songs pending."),
-            ephemeral=True
-        )
+    async def sotd_queue(self, interaction):
+        await self._queue(interaction)
 
 
 async def setup(bot):
