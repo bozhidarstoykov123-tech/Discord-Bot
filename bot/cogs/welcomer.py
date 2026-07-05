@@ -1,21 +1,10 @@
 import discord
 from discord.ext import commands
-import json
-import os
+from utils import load, save, parse_hex_color
 
 class WelcomerLeave(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-
-    def load_config(self):
-        if os.path.exists('config.json'):
-            with open('config.json', 'r', encoding='utf-8') as f:
-                return json.load(f)
-        return {}
-
-    def save_config(self, config):
-        with open('config.json', 'w', encoding='utf-8') as f:
-            json.dump(config, f, indent=2)
 
     # ══════════════════════════════════════════════════════════
     #  АВТОМАТИЧНИ СЪБИТИЯ (LISTENERS)
@@ -24,7 +13,7 @@ class WelcomerLeave(commands.Cog):
     @commands.Cog.listener()
     async def on_member_join(self, member):
         guild = member.guild
-        cfg = self.load_config().get(str(guild.id), {}).get('welcomer', {})
+        cfg = load('config.json').get(str(guild.id), {}).get('welcomer', {})
         
         # 1. ПРОВЕРКА: Дали ГЛАВНИЯТ модул е активиран от сайта
         if not cfg.get('enabled', False):
@@ -59,8 +48,7 @@ class WelcomerLeave(commands.Cog):
                 formatted_msg = raw_msg.replace('{user.mention}', member.mention).replace('{user.name}', member.name).replace('{server.name}', guild.name).replace('{member_count}', str(guild.member_count))
                 
                 if cfg.get('embed_enabled', False):
-                    color_hex = cfg.get('embed_color', '#5865f2').replace('#', '')
-                    color = int(color_hex, 16) if all(c in '0123456789abcdefABCDEF' for c in color_hex) else 0x5865f2
+                    color = parse_hex_color(cfg.get('embed_color', '#5865f2'))
                     title = cfg.get('embed_title', '👋 Нов Потребител!').replace('{user.name}', member.name).replace('{server.name}', guild.name)
                     embed = discord.Embed(title=title, description=formatted_msg, color=color)
                     embed.set_thumbnail(url=member.display_avatar.url)
@@ -71,7 +59,7 @@ class WelcomerLeave(commands.Cog):
     @commands.Cog.listener()
     async def on_member_remove(self, member):
         guild = member.guild
-        cfg = self.load_config().get(str(guild.id), {}).get('welcomer', {})
+        cfg = load('config.json').get(str(guild.id), {}).get('welcomer', {})
         
         # 1. ПРОВЕРКА: Дали ГЛАВНИЯТ модул е активиран от сайта
         if not cfg.get('enabled', False):
@@ -90,8 +78,7 @@ class WelcomerLeave(commands.Cog):
                 formatted_msg = raw_msg.replace('{user.name}', member.name).replace('{server.name}', guild.name).replace('{member_count}', str(guild.member_count))
                 
                 if cfg.get('leave_embed_enabled', False):
-                    color_hex = cfg.get('leave_embed_color', '#f23f43').replace('#', '')
-                    color = int(color_hex, 16) if all(c in '0123456789abcdefABCDEF' for c in color_hex) else 0xf23f43
+                    color = parse_hex_color(cfg.get('leave_embed_color', '#f23f43'), 0xf23f43)
                     title = cfg.get('leave_embed_title', '😢 Потребител напусна').replace('{user.name}', member.name).replace('{server.name}', guild.name)
                     embed = discord.Embed(title=title, description=formatted_msg, color=color)
                     embed.set_thumbnail(url=member.display_avatar.url)

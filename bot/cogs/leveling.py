@@ -3,31 +3,7 @@ from discord.ext import commands, tasks
 from discord import app_commands
 import time
 import random
-from utils import load, save, ok, err, info
-
-def xp_for_level(level):
-    return 5 * (level ** 2) + 50 * level + 100
-
-def total_xp_for_level(level):
-    return sum(xp_for_level(i) for i in range(level))
-
-def get_level(xp):
-    level = 0
-    while xp >= total_xp_for_level(level + 1):
-        level += 1
-        if level > 500: 
-            break
-    return level
-
-def xp_progress(xp):
-    level = get_level(xp)
-    cur = xp - total_xp_for_level(level)
-    needed = xp_for_level(level)
-    return level, cur, needed
-
-def generate_bar(cur, total, length=12):
-    filled = round((cur / total) * length) if total > 0 else 0
-    return "█" * filled + "░" * (length - filled)
+from utils import load, save, ok, err, info, xp_for_level, total_xp_for_level, get_level, xp_progress, generate_bar
 
 XP_CD = {}       
 VOICE_LAST_CHECK = {} 
